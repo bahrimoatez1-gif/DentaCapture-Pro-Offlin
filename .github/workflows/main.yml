@@ -1,4 +1,4 @@
-name: Build DentaCapture Pro Android APK
+nname: Build DentaCapture Pro Android APK
 
 on:
   push:
@@ -24,10 +24,104 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Offline Debug APK
+      - name: Assemble Clean Android Structure & Build APK
         run: |
-          ROOT_DIR=$(dirname "$(find . -name settings.gradle.kts | head -n 1)")
-          cd "$ROOT_DIR"
+          mkdir -p android_build/app/src/main/java/com/dentacapture/pro
+          mkdir -p android_build/app/src/main/assets/www
+          mkdir -p android_build/app/src/main/res/mipmap-xxxhdpi
+          mkdir -p android_build/app/src/main/res/values
+
+          HTML_FILE=$(find . -maxdepth 3 -name "*.html" ! -path "./android_build/*" | head -n 1)
+          cp "$HTML_FILE" android_build/app/src/main/assets/www/index.html
+          cp "$(find . -maxdepth 3 -name "MainActivity.kt" ! -path "./android_build/*" | head -n 1)" android_build/app/src/main/java/com/dentacapture/pro/MainActivity.kt
+          cp "$(find . -maxdepth 3 -name "AndroidManifest.xml" ! -path "./android_build/*" | head -n 1)" android_build/app/src/main/AndroidManifest.xml
+
+          ICON_FILE=$(find . -maxdepth 3 -name "ic_launcher*.png" ! -name "*round*" ! -path "./android_build/*" | head -n 1)
+          cp "$ICON_FILE" android_build/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          cp "$ICON_FILE" android_build/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+
+          cat << 'EOF' > android_build/settings.gradle.kts
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+              plugins {
+                  id("com.android.application") version "8.5.2"
+                  id("org.jetbrains.kotlin.android") version "1.9.24"
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "DentaCapturePro"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > android_build/gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          kotlin.code.style=official
+          EOF
+
+          cat << 'EOF' > android_build/build.gradle.kts
+          // Plugins configured in settings.gradle.kts
+          EOF
+
+          cat << 'EOF' > android_build/app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+          android {
+              namespace = "com.dentacapture.pro"
+              compileSdk = 34
+              defaultConfig {
+                  applicationId = "com.dentacapture.pro"
+                  minSdk = 24
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0.0"
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          dependencies {
+              implementation("androidx.core:core-ktx:1.13.1")
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("androidx.activity:activity-ktx:1.9.1")
+              implementation("androidx.webkit:webkit:1.11.0")
+          }
+          EOF
+
+          cat << 'EOF' > android_build/app/src/main/res/values/strings.xml
+          <resources>
+              <string name="app_name">DentaCapture Pro</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > android_build/app/src/main/res/values/themes.xml
+          <resources>
+              <style name="Theme.DentaCapture" parent="Theme.AppCompat.DayNight.NoActionBar">
+                  <item name="android:statusBarColor">#0F172A</item>
+                  <item name="android:navigationBarColor">#0F172A</item>
+                  <item name="android:windowBackground">#0F172A</item>
+              </style>
+          </resources>
+          EOF
+
+          cd android_build
           gradle assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/DentaCapture-Pro-Offline.apk"
 
